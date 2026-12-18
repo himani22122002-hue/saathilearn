@@ -6,7 +6,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const MODEL_NAME = 'gemini-2.5-flash';
+const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 const SUPPORTED_LANGUAGES = new Map([
