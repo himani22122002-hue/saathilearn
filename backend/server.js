@@ -7,8 +7,9 @@ import { GoogleGenAI, Type } from '@google/genai';
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
-const RETRY_MAX_RETRIES = 2;
+const RETRY_MAX_RETRIES = 1;
 const RETRY_DELAY_MS = 1500;
 
 const SUPPORTED_LANGUAGES = new Map([
@@ -291,15 +292,32 @@ const generateContentWithRetry = async (ai, request, maxRetries = RETRY_MAX_RETR
       return await ai.models.generateContent(request);
     } catch (error) {
       lastError = error;
-      if (!isTransient503Error(error) || attempt >= maxRetries) {
+      if (!isTransient503Error(error)) {
         throw error;
       }
 
-      const nextRetry = attempt + 1;
-      console.warn(
-        `Gemini returned 503 (high demand). Retrying in ${RETRY_DELAY_MS}ms (attempt ${nextRetry}/${maxRetries})...`,
-      );
-      await sleep(RETRY_DELAY_MS);
+      if (attempt < maxRetries) {
+        const nextRetry = attempt + 1;
+        console.warn(
+          `Model "${request.model}" returned 503 (high demand). Retrying in ${RETRY_DELAY_MS}ms (attempt ${nextRetry}/${maxRetries})...`,
+        );
+        await sleep(RETRY_DELAY_MS);
+      }
+    }
+  }
+
+  const fallbacks = FALLBACK_MODELS.filter((model) => model !== request.model);
+  for (const fallbackModel of fallbacks) {
+    console.warn(
+      `Model "${request.model}" still returned 503 after ${maxRetries} retry. Falling back to "${fallbackModel}"...`,
+    );
+    try {
+      return await ai.models.generateContent({ ...request, model: fallbackModel });
+    } catch (error) {
+      lastError = error;
+      if (!isTransient503Error(error)) {
+        throw error;
+      }
     }
   }
 
