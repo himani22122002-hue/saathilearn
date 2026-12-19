@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Loader2, Sparkles } from 'lucide-react';
 import AccessibilityToolbar from './components/AccessibilityToolbar';
 import ChunkCard from './components/ChunkCard';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import UploadScreen from './components/UploadScreen';
+import VoiceDoubt from './components/VoiceDoubt';
 import {
   findWordIndexAtChar,
   isAllowedFile,
@@ -40,6 +41,7 @@ export default function App() {
 
   const fileInputRef = useRef(null);
   const textAreaRef = useRef(null);
+  const voiceDoubtRef = useRef(null);
   const speechSessionRef = useRef(0);
   const fallbackTimerRef = useRef(null);
   const utteranceRef = useRef(null);
@@ -74,6 +76,7 @@ export default function App() {
       if (!speechSupported || !text) return;
 
       const wasSpeakingSameChunk = speakingChunkIndex === chunkIndex;
+      voiceDoubtRef.current?.stopSpeech();
       stopSpeech();
 
       if (wasSpeakingSameChunk) {
@@ -178,6 +181,7 @@ export default function App() {
   };
 
   const handleResetToUpload = () => {
+    voiceDoubtRef.current?.stopAll();
     stopSpeech();
     setResult(null);
     setError('');
@@ -260,6 +264,17 @@ export default function App() {
   const activeTheme = READER_THEMES[themeId] || READER_THEMES.white;
   const canSubmit = Boolean(selectedFile || rawText.trim()) && !isLoading;
 
+  const chapterContext = useMemo(() => {
+    if (!result) return null;
+    return {
+      topicTitle: result.topicTitle,
+      chunks: (result.chunks || []).map((chunk) => ({
+        heading: chunk.heading,
+        summary: chunk.englishSimple,
+      })),
+    };
+  }, [result]);
+
   return (
     <div className={`min-h-screen transition-colors duration-200 ${activeTheme.page}`}>
       <header
@@ -297,7 +312,9 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+      <main
+        className={`mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 ${isReaderView ? 'pb-24 sm:pb-28' : ''}`}
+      >
         {isLoading ? (
           <section
             aria-live="polite"
@@ -391,6 +408,14 @@ export default function App() {
                 />
               ))}
             </div>
+
+            <VoiceDoubt
+              ref={voiceDoubtRef}
+              context={chapterContext}
+              language={language}
+              theme={activeTheme}
+              onBeforeSpeak={stopSpeech}
+            />
           </div>
         ) : (
           <UploadScreen

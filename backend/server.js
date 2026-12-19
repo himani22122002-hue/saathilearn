@@ -124,6 +124,28 @@ const MATERIAL_RESPONSE_SCHEMA = {
   propertyOrdering: ['topicTitle', 'chunks', 'quiz'],
 };
 
+const DOUBT_LANGUAGE_GUIDANCE = {
+  Hinglish:
+    'Reply in warm, conversational Hinglish (simple English mixed with Hindi in Roman script). Keep every word easy to read aloud.',
+  Hindi:
+    'Reply in warm, simple Hindi (Devanagari script). Keep unavoidable technical words easy to understand and natural to read aloud.',
+  English:
+    'Reply in warm, very simple beginner-friendly English. Keep sentences short and natural to read aloud.',
+};
+
+const DOUBT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    answer: {
+      type: Type.STRING,
+      description:
+        'A warm, friendly answer in exactly 3 short, easy-to-understand plain-text sentences suitable for reading aloud.',
+    },
+  },
+  required: ['answer'],
+  propertyOrdering: ['answer'],
+};
+
 const isSupportedMimeType = (mimeType) =>
   mimeType === 'application/pdf' || mimeType.startsWith('image/');
 
@@ -186,6 +208,56 @@ const buildPromptParts = ({ language, rawText, file }) => {
   }
 
   return parts;
+};
+
+const formatDoubtContext = (rawContext) => {
+  if (!rawContext) return '';
+  if (typeof rawContext === 'string') return rawContext.trim();
+  if (typeof rawContext !== 'object') return '';
+
+  const lines = [];
+  if (typeof rawContext.topicTitle === 'string' && rawContext.topicTitle.trim()) {
+    lines.push(`Topic: ${rawContext.topicTitle.trim()}`);
+  }
+
+  if (Array.isArray(rawContext.chunks) && rawContext.chunks.length > 0) {
+    lines.push('Chapter chunks:');
+    rawContext.chunks.forEach((chunk, index) => {
+      if (typeof chunk === 'string' && chunk.trim()) {
+        lines.push(`${index + 1}. ${chunk.trim()}`);
+        return;
+      }
+      if (!chunk || typeof chunk !== 'object') return;
+      const parts = [];
+      if (chunk.heading) parts.push(String(chunk.heading).trim());
+      if (chunk.summary) parts.push(String(chunk.summary).trim());
+      else if (chunk.englishSimple) parts.push(String(chunk.englishSimple).trim());
+      if (parts.length > 0) {
+        lines.push(`${index + 1}. ${parts.join(' — ')}`);
+      }
+    });
+  }
+
+  return lines.join('\n');
+};
+
+const buildDoubtPrompt = ({ doubt, context, language }) => {
+  const formattedContext = formatDoubtContext(context);
+  const sections = [
+    'You are SaathiLearn, a warm, encouraging study buddy answering a student doubt aloud.',
+    'Answer the student question using EXACTLY 3 short, friendly, easy-to-understand sentences.',
+    'Write plain spoken prose with NO markdown, NO bullet points, NO numbering, NO asterisks, and NO emojis.',
+    `Language preference selected by the student: ${language}.`,
+    DOUBT_LANGUAGE_GUIDANCE[language],
+    'Base your answer on the chapter context below when relevant. If the doubt goes slightly beyond the notes, give a gentle, accurate simple answer related to the topic.',
+  ];
+
+  if (formattedContext) {
+    sections.push(`Chapter context:\n${formattedContext}`);
+  }
+
+  sections.push(`Student doubt:\n${doubt}`);
+  return sections.join('\n\n');
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -287,6 +359,57 @@ app.post('/api/process-material', parseOptionalUpload, async (req, res) => {
     const statusCode = error instanceof SyntaxError ? 502 : 500;
     return res.status(statusCode).json({
       error: 'Failed to process study material.',
+      details: error?.message || 'Unexpected server error.',
+    });
+  }
+});
+
+app.post('/api/ask-doubt', async (req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return res.status(500).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+  }
+
+  const language = normalizeLanguage(req.body?.language);
+  if (!language) {
+    return res.status(400).json({
+      error: 'Invalid language option. Supported options are Hinglish, Hindi, and English.',
+    });
+  }
+
+  const doubt = typeof req.body?.doubt === 'string' ? req.body.doubt.trim() : '';
+  if (!doubt) {
+    return res.status(400).json({ error: 'Please provide a doubt question to answer.' });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await generateContentWithRetry(ai, {
+      model: MODEL_NAME,
+      contents: [{ text: buildDoubtPrompt({ doubt, context: req.body?.context, language }) }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: DOUBT_RESPONSE_SCHEMA,
+      },
+    });
+
+    const responseText = response.text;
+    if (!responseText) {
+      return res.status(502).json({ error: 'Model returned an empty response.' });
+    }
+
+    const parsed = JSON.parse(responseText);
+    const answer = typeof parsed?.answer === 'string' ? parsed.answer.trim() : '';
+    if (!answer) {
+      return res.status(502).json({ error: 'Model did not return a valid answer.' });
+    }
+
+    return res.json({ answer });
+  } catch (error) {
+    console.error('Error answering doubt:', error);
+    const statusCode = error instanceof SyntaxError ? 502 : 500;
+    return res.status(statusCode).json({
+      error: 'Failed to answer your doubt.',
       details: error?.message || 'Unexpected server error.',
     });
   }

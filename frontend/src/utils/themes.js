@@ -80,6 +80,26 @@ export const READER_THEMES = {
     speakButtonActive:
       'border-rose-600 bg-rose-600 text-white hover:bg-rose-700 focus-visible:outline-rose-600',
     focusHint: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+    doubtFab:
+      'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg focus-visible:outline-indigo-600',
+    doubtPanel: 'border-slate-200 bg-white text-slate-900 shadow-xl',
+    doubtHeaderBorder: 'border-slate-200',
+    doubtHeading: 'text-slate-900',
+    doubtSubtitle: 'text-slate-500',
+    doubtCloseBtn:
+      'text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-indigo-600',
+    doubtInput:
+      'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500/20',
+    doubtMicIdle:
+      'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 focus-visible:outline-indigo-600',
+    doubtMicListening:
+      'border-rose-600 bg-rose-600 text-white hover:bg-rose-700 focus-visible:outline-rose-600',
+    doubtAskBtn:
+      'bg-indigo-600 text-white hover:bg-indigo-700 focus-visible:outline-indigo-600 disabled:bg-slate-300 disabled:text-slate-500',
+    doubtListeningBanner: 'border-rose-200 bg-rose-50 text-rose-800',
+    doubtAnswerCard: 'border-indigo-200 bg-indigo-50/70 text-slate-800',
+    doubtAnswerLabel: 'text-indigo-700',
+    doubtQuestionEcho: 'text-slate-600',
   },
   cream: {
     id: 'cream',
@@ -162,6 +182,26 @@ export const READER_THEMES = {
     speakButtonActive:
       'border-rose-700 bg-rose-700 text-white hover:bg-rose-800 focus-visible:outline-rose-700',
     focusHint: 'text-[#78350F] bg-[#EFE2BE] border-[#D4C39A]',
+    doubtFab:
+      'bg-[#78350F] text-[#FDF6E3] hover:bg-[#612B0C] shadow-lg focus-visible:outline-amber-800',
+    doubtPanel: 'border-[#DDD2B5] bg-[#FAF0D7] text-[#1F2937] shadow-xl',
+    doubtHeaderBorder: 'border-[#E3D7B8]',
+    doubtHeading: 'text-[#1F2937]',
+    doubtSubtitle: 'text-[#57534E]',
+    doubtCloseBtn:
+      'text-[#57534E] hover:bg-[#EFE2BE] hover:text-[#1F2937] focus-visible:outline-amber-800',
+    doubtInput:
+      'border-[#C8BA96] bg-[#FDF6E3] text-[#1F2937] placeholder:text-[#78716C] focus:border-[#78350F] focus:ring-[#78350F]/20',
+    doubtMicIdle:
+      'border-[#C8B488] bg-[#F4E8C6] text-[#451A03] hover:bg-[#EADBB2] focus-visible:outline-amber-800',
+    doubtMicListening:
+      'border-rose-700 bg-rose-700 text-white hover:bg-rose-800 focus-visible:outline-rose-700',
+    doubtAskBtn:
+      'bg-[#78350F] text-[#FDF6E3] hover:bg-[#612B0C] focus-visible:outline-amber-800 disabled:bg-[#DFD3B4] disabled:text-[#78716C]',
+    doubtListeningBanner: 'border-rose-300 bg-rose-50 text-rose-900',
+    doubtAnswerCard: 'border-[#D4C39A] bg-[#F4E8C6] text-[#1F2937]',
+    doubtAnswerLabel: 'text-[#78350F]',
+    doubtQuestionEcho: 'text-[#57534E]',
   },
   dark: {
     id: 'dark',
@@ -244,5 +284,25 @@ export const READER_THEMES = {
     speakButtonActive:
       'border-rose-500 bg-rose-600 text-white hover:bg-rose-500 focus-visible:outline-rose-400',
     focusHint: 'text-[#FEF08A] bg-gray-900 border-yellow-300/40',
+    doubtFab:
+      'bg-yellow-300 text-gray-950 hover:bg-yellow-200 shadow-lg focus-visible:outline-yellow-300',
+    doubtPanel: 'border-gray-600 bg-gray-800 text-gray-100 shadow-2xl',
+    doubtHeaderBorder: 'border-gray-700',
+    doubtHeading: 'text-[#FEF08A]',
+    doubtSubtitle: 'text-gray-300',
+    doubtCloseBtn:
+      'text-gray-300 hover:bg-gray-700 hover:text-white focus-visible:outline-yellow-300',
+    doubtInput:
+      'border-gray-600 bg-[#111827] text-gray-100 placeholder:text-gray-400 focus:border-yellow-300 focus:ring-yellow-300/25',
+    doubtMicIdle:
+      'border-yellow-300/50 bg-yellow-300/15 text-[#FEF08A] hover:bg-yellow-300/25 focus-visible:outline-yellow-300',
+    doubtMicListening:
+      'border-rose-500 bg-rose-600 text-white hover:bg-rose-500 focus-visible:outline-rose-400',
+    doubtAskBtn:
+      'bg-yellow-300 text-gray-950 hover:bg-yellow-200 focus-visible:outline-yellow-300 disabled:bg-gray-700 disabled:text-gray-400',
+    doubtListeningBanner: 'border-rose-500/50 bg-rose-950/70 text-rose-100',
+    doubtAnswerCard: 'border-yellow-300/40 bg-[#111827] text-gray-100',
+    doubtAnswerLabel: 'text-[#FEF08A]',
+    doubtQuestionEcho: 'text-gray-300',
   },
 };
