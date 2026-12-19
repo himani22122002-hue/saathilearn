@@ -4,6 +4,13 @@ export const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+export const formatDuration = (totalSeconds) => {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+};
+
 export const isAllowedFile = (file) =>
   Boolean(file && (file.type === 'application/pdf' || file.type.startsWith('image/')));
 

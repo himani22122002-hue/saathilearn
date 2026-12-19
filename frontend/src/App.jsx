@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Loader2, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  ClipboardCheck,
+  Clock,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
 import AccessibilityToolbar from './components/AccessibilityToolbar';
 import ChunkCard from './components/ChunkCard';
+import ImpactDashboard from './components/ImpactDashboard';
+import MicroQuiz from './components/MicroQuiz';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import UploadScreen from './components/UploadScreen';
 import VoiceDoubt from './components/VoiceDoubt';
 import {
   findWordIndexAtChar,
+  formatDuration,
   isAllowedFile,
   tokenizeForSpeech,
 } from './utils/textHelpers';
@@ -35,6 +47,10 @@ export default function App() {
   const [wideSpacing, setWideSpacing] = useState(false);
   const [lineFocus, setLineFocus] = useState(false);
   const [focusedChunkIndex, setFocusedChunkIndex] = useState(0);
+  const [activeTab, setActiveTab] = useState('chunks');
+  const [quizAnswers, setQuizAnswers] = useState({});
+  const [readingSeconds, setReadingSeconds] = useState(0);
+  const [isReadingComplete, setIsReadingComplete] = useState(false);
 
   const [speakingChunkIndex, setSpeakingChunkIndex] = useState(null);
   const [activeWordIndex, setActiveWordIndex] = useState(-1);
@@ -186,6 +202,10 @@ export default function App() {
     setResult(null);
     setError('');
     setFocusedChunkIndex(0);
+    setActiveTab('chunks');
+    setQuizAnswers({});
+    setReadingSeconds(0);
+    setIsReadingComplete(false);
   };
 
   const handleToggleLineFocus = () => {
@@ -249,6 +269,10 @@ export default function App() {
       }
 
       setFocusedChunkIndex(0);
+      setActiveTab('chunks');
+      setQuizAnswers({});
+      setReadingSeconds(0);
+      setIsReadingComplete(false);
       setResult(data);
     } catch (err) {
       setError(
@@ -263,6 +287,73 @@ export default function App() {
   const isReaderView = Boolean(result && !isLoading);
   const activeTheme = READER_THEMES[themeId] || READER_THEMES.white;
   const canSubmit = Boolean(selectedFile || rawText.trim()) && !isLoading;
+
+  useEffect(() => {
+    if (!isReaderView || isReadingComplete) return undefined;
+    const intervalId = setInterval(() => {
+      setReadingSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(intervalId);
+  }, [isReaderView, isReadingComplete]);
+
+  const quizList = useMemo(() => (Array.isArray(result?.quiz) ? result.quiz : []), [result]);
+  const quizTotal = quizList.length;
+  const quizAnsweredCount = useMemo(
+    () =>
+      quizList.reduce(
+        (count, _item, index) => (quizAnswers[index] !== undefined ? count + 1 : count),
+        0,
+      ),
+    [quizAnswers, quizList],
+  );
+  const quizCorrectCount = useMemo(
+    () =>
+      quizList.reduce((count, item, index) => {
+        const picked = quizAnswers[index];
+        return picked !== undefined && picked === item.correctIndex ? count + 1 : count;
+      }, 0),
+    [quizAnswers, quizList],
+  );
+
+  const handleSelectQuizAnswer = (questionIndex, optionIndex) => {
+    setQuizAnswers((prev) => {
+      if (prev[questionIndex] !== undefined) return prev;
+      const next = { ...prev, [questionIndex]: optionIndex };
+      if (quizTotal > 0 && Object.keys(next).length >= quizTotal && !isReadingComplete) {
+        setIsReadingComplete(true);
+      }
+      return next;
+    });
+  };
+
+  const handleRetakeQuiz = () => {
+    setQuizAnswers({});
+  };
+
+  const handleSwitchTab = (tabId) => {
+    if (tabId !== 'chunks') {
+      stopSpeech();
+    }
+    setActiveTab(tabId);
+  };
+
+  const handleFinishReading = () => {
+    stopSpeech();
+    setIsReadingComplete(true);
+    setActiveTab('quiz');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const readerTabs = [
+    { id: 'chunks', label: 'Study Chunks', Icon: BookOpen },
+    {
+      id: 'quiz',
+      label: 'Practice Quiz',
+      Icon: ClipboardCheck,
+      badge: quizTotal > 0 && quizAnsweredCount > 0 ? `${quizCorrectCount}/${quizTotal}` : null,
+    },
+    { id: 'impact', label: 'Before vs. After Impact', Icon: BarChart3 },
+  ];
 
   const chapterContext = useMemo(() => {
     if (!result) return null;
@@ -372,42 +463,158 @@ export default function App() {
               </button>
             </div>
 
-            <AccessibilityToolbar
-              wideSpacing={wideSpacing}
-              onToggleWideSpacing={() => setWideSpacing((prev) => !prev)}
-              lineFocus={lineFocus}
-              onToggleLineFocus={handleToggleLineFocus}
-              theme={activeTheme}
-            />
-
-            {lineFocus && (
-              <p
-                role="status"
-                className={`rounded-xl border px-3.5 py-2 text-xs font-medium ${activeTheme.focusHint}`}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="Reader sections"
+                className={`inline-flex flex-wrap items-center gap-1 rounded-2xl border p-1 transition-colors ${activeTheme.tabBar}`}
               >
-                Line-Focus Mode is on — click any card to bring that idea into focus (showing chunk{' '}
-                {focusedChunkIndex + 1} of {result.chunks.length}).
-              </p>
+                {readerTabs.map(({ id, label, Icon, badge }) => {
+                  const isActive = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={`reader-tab-${id}`}
+                      aria-selected={isActive}
+                      aria-controls={`reader-panel-${id}`}
+                      onClick={() => handleSwitchTab(id)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-sm ${activeTheme.themeFocusOutline} ${
+                        isActive ? activeTheme.tabActive : activeTheme.tabInactive
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{label}</span>
+                      {badge && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${activeTheme.chunkBadge}`}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                aria-label={isReadingComplete ? 'Completed reading time' : 'Live reading timer'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${activeTheme.timerPill}`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{formatDuration(readingSeconds)}</span>
+                <span className={`font-normal ${activeTheme.metaText}`}>
+                  {isReadingComplete ? 'done' : 'reading'}
+                </span>
+              </div>
+            </div>
+
+            {activeTab === 'chunks' && (
+              <div
+                role="tabpanel"
+                id="reader-panel-chunks"
+                aria-labelledby="reader-tab-chunks"
+                className="space-y-5"
+              >
+                <AccessibilityToolbar
+                  wideSpacing={wideSpacing}
+                  onToggleWideSpacing={() => setWideSpacing((prev) => !prev)}
+                  lineFocus={lineFocus}
+                  onToggleLineFocus={handleToggleLineFocus}
+                  theme={activeTheme}
+                />
+
+                {lineFocus && (
+                  <p
+                    role="status"
+                    className={`rounded-xl border px-3.5 py-2 text-xs font-medium ${activeTheme.focusHint}`}
+                  >
+                    Line-Focus Mode is on — click any card to bring that idea into focus (showing
+                    chunk {focusedChunkIndex + 1} of {result.chunks.length}).
+                  </p>
+                )}
+
+                <div className="space-y-5">
+                  {result.chunks.map((chunk, index) => (
+                    <ChunkCard
+                      key={chunk.id || index}
+                      chunk={chunk}
+                      index={index}
+                      theme={activeTheme}
+                      wideSpacing={wideSpacing}
+                      lineFocus={lineFocus}
+                      isFocused={focusedChunkIndex === index}
+                      onSelectChunk={() => setFocusedChunkIndex(index)}
+                      isSpeaking={speakingChunkIndex === index}
+                      activeWordIndex={speakingChunkIndex === index ? activeWordIndex : -1}
+                      speechSupported={speechSupported}
+                      onToggleReadAloud={handleToggleReadAloud}
+                    />
+                  ))}
+                </div>
+
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-5 transition-colors ${activeTheme.card}`}
+                >
+                  <div>
+                    <p className={`text-sm font-semibold ${activeTheme.chunkHeading}`}>
+                      Finished reading all {result.chunks.length} chunks?
+                    </p>
+                    <p className={`text-xs ${activeTheme.metaText}`}>
+                      Lock in your reading time and test yourself with the 3-question quiz.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFinishReading}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 ${activeTheme.themeFocusOutline} ${activeTheme.submitButton}`}
+                  >
+                    Take Practice Quiz
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             )}
 
-            <div className="space-y-5">
-              {result.chunks.map((chunk, index) => (
-                <ChunkCard
-                  key={chunk.id || index}
-                  chunk={chunk}
-                  index={index}
+            {activeTab === 'quiz' && (
+              <div
+                role="tabpanel"
+                id="reader-panel-quiz"
+                aria-labelledby="reader-tab-quiz"
+              >
+                <MicroQuiz
+                  quiz={quizList}
+                  selectedAnswers={quizAnswers}
+                  onSelectAnswer={handleSelectQuizAnswer}
+                  onRetakeQuiz={handleRetakeQuiz}
+                  onViewImpact={() => handleSwitchTab('impact')}
                   theme={activeTheme}
                   wideSpacing={wideSpacing}
-                  lineFocus={lineFocus}
-                  isFocused={focusedChunkIndex === index}
-                  onSelectChunk={() => setFocusedChunkIndex(index)}
-                  isSpeaking={speakingChunkIndex === index}
-                  activeWordIndex={speakingChunkIndex === index ? activeWordIndex : -1}
-                  speechSupported={speechSupported}
-                  onToggleReadAloud={handleToggleReadAloud}
                 />
-              ))}
-            </div>
+              </div>
+            )}
+
+            {activeTab === 'impact' && (
+              <div
+                role="tabpanel"
+                id="reader-panel-impact"
+                aria-labelledby="reader-tab-impact"
+              >
+                <ImpactDashboard
+                  readingSeconds={readingSeconds}
+                  isReadingComplete={isReadingComplete}
+                  onToggleReadingComplete={() => setIsReadingComplete((prev) => !prev)}
+                  chunkCount={result.chunks.length}
+                  quizTotal={quizTotal}
+                  quizAnsweredCount={quizAnsweredCount}
+                  quizCorrectCount={quizCorrectCount}
+                  onGoToQuiz={() => handleSwitchTab('quiz')}
+                  onGoToChunks={() => handleSwitchTab('chunks')}
+                  theme={activeTheme}
+                />
+              </div>
+            )}
 
             <VoiceDoubt
               ref={voiceDoubtRef}
