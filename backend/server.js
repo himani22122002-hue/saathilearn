@@ -8,6 +8,8 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+const RETRY_MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1500;
 
 const SUPPORTED_LANGUAGES = new Map([
   ['hinglish', 'Hinglish'],
@@ -186,6 +188,52 @@ const buildPromptParts = ({ language, rawText, file }) => {
   return parts;
 };
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isTransient503Error = (error) => {
+  if (!error) return false;
+  if (error.status === 503 || error.code === 503 || error.statusCode === 503) {
+    return true;
+  }
+
+  const message = typeof error.message === 'string' ? error.message : '';
+  if (!message) return false;
+
+  try {
+    const parsed = JSON.parse(message);
+    if (parsed?.error?.code === 503 || parsed?.error?.status === 'UNAVAILABLE') {
+      return true;
+    }
+  } catch {
+    // Message is plain text rather than JSON; fall through to substring check.
+  }
+
+  return message.includes('"code":503') || message.includes('UNAVAILABLE') || /503\b/.test(message);
+};
+
+const generateContentWithRetry = async (ai, request, maxRetries = RETRY_MAX_RETRIES) => {
+  let lastError;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      return await ai.models.generateContent(request);
+    } catch (error) {
+      lastError = error;
+      if (!isTransient503Error(error) || attempt >= maxRetries) {
+        throw error;
+      }
+
+      const nextRetry = attempt + 1;
+      console.warn(
+        `Gemini returned 503 (high demand). Retrying in ${RETRY_DELAY_MS}ms (attempt ${nextRetry}/${maxRetries})...`,
+      );
+      await sleep(RETRY_DELAY_MS);
+    }
+  }
+
+  throw lastError;
+};
+
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -218,7 +266,7 @@ app.post('/api/process-material', parseOptionalUpload, async (req, res) => {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithRetry(ai, {
       model: MODEL_NAME,
       contents: buildPromptParts({ language, rawText, file }),
       config: {
